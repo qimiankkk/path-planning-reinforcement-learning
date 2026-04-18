@@ -7,7 +7,7 @@ import torch.nn as nn
 from torch.distributions import Categorical
 
 from src.models.common import gather_nodes
-from src.models.init import init_linear
+from src.models.weight_init import init_linear
 
 
 class PointerDecoder(nn.Module):

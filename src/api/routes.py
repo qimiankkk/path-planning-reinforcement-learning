@@ -7,8 +7,7 @@ from src.geo.city_loader import load_city_graph
 from src.geo.distance_matrix import stitch_route_geometry
 from src.geo.landmark_catalog import landmarks_by_id, load_landmarks
 from src.routing.instance import build_routing_instance
-from src.routing.baselines import nearest_neighbor
-from src.routing.reward import route_length
+from src.routing.baselines import nearest_neighbor, route_length
 from src.routing.schemas import RoutingInstance
 from src.settings import REPO_ROOT
 

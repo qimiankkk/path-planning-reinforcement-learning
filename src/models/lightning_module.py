@@ -5,7 +5,7 @@ from typing import Any
 import torch
 
 from src.models.routing_policy import RoutingPolicy
-from src.routing.reward import route_length
+from src.routing.baselines import route_length
 
 try:
     import lightning as L

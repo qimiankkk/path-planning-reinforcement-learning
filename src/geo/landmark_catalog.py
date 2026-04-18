@@ -4,16 +4,13 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.geo.city_loader import _city_config
 from src.routing.schemas import Landmark
-from src.settings import REPO_ROOT, load_yaml, project_path
+from src.settings import project_path
 
 
 def _catalog_path(city: str) -> Path:
-    config = load_yaml(REPO_ROOT / "configs" / "cities.yaml")
-    cities = config.get("cities", {})
-    if city not in cities:
-        raise ValueError(f"Unsupported city {city!r}; expected one of {sorted(cities)}")
-    return project_path(cities[city]["landmark_catalog_path"])
+    return project_path(_city_config(city)["landmark_catalog_path"])
 
 
 def load_landmarks(city: str) -> list[Landmark]:

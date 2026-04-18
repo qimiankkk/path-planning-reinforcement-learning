@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
-from src.routing.reward import route_length
+from src.routing.baselines import route_length
 
 
 @dataclass(frozen=True)

@@ -3,7 +3,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-from src.models.init import init_transformer
+from src.models.weight_init import init_transformer
 
 
 class TransformerRouteEncoder(nn.Module):

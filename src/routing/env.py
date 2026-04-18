@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from src.routing.reward import route_length
+from src.routing.baselines import route_length
 from src.routing.schemas import RoutingInstance, RoutingState
 
 
