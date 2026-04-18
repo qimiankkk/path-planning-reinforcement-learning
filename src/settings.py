@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import pickle
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,4 +33,22 @@ def load_yaml(path: str | Path) -> dict[str, Any]:
 def project_path(path: str | Path, root: Path = REPO_ROOT) -> Path:
     path = Path(path)
     return path if path.is_absolute() else root / path
+
+
+def ensure_dir(path: str | Path) -> Path:
+    path = Path(path)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def read_pickle(path: str | Path) -> Any:
+    with Path(path).open("rb") as f:
+        return pickle.load(f)
+
+
+def write_pickle(path: str | Path, data: Any) -> None:
+    path = Path(path)
+    ensure_dir(path.parent)
+    with path.open("wb") as f:
+        pickle.dump(data, f)
 

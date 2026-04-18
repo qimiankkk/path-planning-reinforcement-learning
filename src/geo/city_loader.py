@@ -4,8 +4,7 @@ from pathlib import Path
 
 import networkx as nx
 
-from src.settings import REPO_ROOT, load_yaml, project_path
-from src.utils.io import ensure_dir
+from src.settings import REPO_ROOT, ensure_dir, load_yaml, project_path
 
 
 def _city_config(city: str) -> dict:
@@ -36,9 +35,4 @@ def load_city_graph(city: str) -> nx.MultiDiGraph:
     projected = ox.project_graph(graph)
     ox.save_graphml(projected, cache_path)
     return projected
-
-
-def save_graph_pickle(graph: nx.MultiDiGraph, path: str | Path) -> None:
-    ensure_dir(Path(path).parent)
-    nx.write_gpickle(graph, path)
 

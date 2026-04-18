@@ -10,7 +10,7 @@ from src.geo.landmark_catalog import load_landmarks
 from src.geo.projection import project_landmarks
 from src.geo.snapping import snap_landmarks_to_nodes
 from src.routing.schemas import Landmark, RoutingInstance
-from src.utils.io import read_pickle, write_pickle
+from src.settings import read_pickle, write_pickle
 
 
 def instance_cache_key(city: str, landmark_ids: list[str], start_idx: int) -> str:

@@ -6,7 +6,14 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from src.routing.reward import route_length
+
+def route_length(route: list[int], distance_matrix: np.ndarray) -> float:
+    if len(route) < 2:
+        return 0.0
+    total = 0.0
+    for src, dst in zip(route[:-1], route[1:]):
+        total += float(distance_matrix[src, dst])
+    return total
 
 
 @dataclass(frozen=True)

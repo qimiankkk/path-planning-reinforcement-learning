@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.geo.city_loader import load_city_graph
 from src.routing.instance import sample_instance
-from src.utils.io import ensure_dir, write_pickle
+from src.settings import ensure_dir, write_pickle
 
 
 def main() -> None:
