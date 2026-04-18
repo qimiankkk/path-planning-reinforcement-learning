@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from src.api.routes import optimize_from_precomputed
-from src.api.schemas import OptimizeRouteRequest
+from src.app import OptimizeRouteRequest, optimize_from_precomputed
 
 
 def test_optimize_response_from_precomputed_instance(toy_instance):

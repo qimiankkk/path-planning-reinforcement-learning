@@ -20,4 +20,3 @@ def evaluate_policy(policy, instances: list) -> dict[str, float]:
         "mean_nearest_neighbor_length": sum(nn_lengths) / n,
         "policy_beats_nearest_neighbor_pct": 100.0 * wins / n,
     }
-

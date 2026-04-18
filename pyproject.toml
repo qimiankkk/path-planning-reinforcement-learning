@@ -25,10 +25,6 @@ geo = [
   "pyproj>=3.6",
   "folium>=0.16",
 ]
-api = [
-  "fastapi>=0.110",
-  "uvicorn[standard]>=0.27",
-]
 ui = [
   "streamlit>=1.32",
   "streamlit-folium>=0.18",

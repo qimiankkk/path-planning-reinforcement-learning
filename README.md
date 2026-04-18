@@ -2,25 +2,24 @@
 
 Given a user-selected subset of landmarks, the model learns a permutation (visit order) that minimizes total walking distance over the real street network of the selected city.
 
-This repository is being built around a modular V1 architecture:
+Architecture:
 
 - deterministic geospatial preprocessing and shortest paths,
 - routing environment, rewards, and debugging baselines,
 - pointer-style Transformer/GRU policy for learned ordering,
-- FastAPI and Streamlit entrypoints for route optimization.
+- Streamlit UI for interactive route optimization.
 
 ## Current Build Slice
 
 Implemented so far:
 
-- project scaffold, configs, optional dependency groups, and cache directories,
 - landmark catalogs for Manhattan, London, Beijing, and Paris,
 - graph loading hooks for OSMnx-backed city graphs,
 - landmark projection, snapping, distance matrices, path caches, and route geometry stitching,
-- `RoutingInstance`, `RoutingEnv`, reward logic, nearest-neighbor, random, and brute-force baselines,
+- `RoutingInstance`, `RoutingEnv`, nearest-neighbor, random, and brute-force baselines,
 - Transformer/GRU encoders, pointer decoder, masked sampling, and greedy decoding,
-- REINFORCE Lightning module scaffold,
-- Pydantic API schemas, FastAPI app factory, and Streamlit UI scaffold,
+- REINFORCE Lightning module,
+- Streamlit app with Pydantic schemas for route optimization,
 - unit tests for the deterministic routing core and policy shapes.
 
 ## Setup
@@ -34,7 +33,7 @@ python -m pip install -e .
 Optional groups:
 
 ```bash
-python -m pip install -e '.[geo,api,ui,train,dev]'
+python -m pip install -e '.[geo,ui,train,dev]'
 ```
 
 The core tests only require the base dependencies:
@@ -63,14 +62,8 @@ Count bundled landmark catalogs:
 python scripts/build_landmark_catalogs.py
 ```
 
-Run the API after installing the API extra:
+Run the Streamlit app after installing the UI extra:
 
 ```bash
-python -m uvicorn src.api.app:app --reload
-```
-
-Run the UI after installing the UI extra:
-
-```bash
-python -m streamlit run src/ui/streamlit_app.py
+python -m streamlit run src/app.py
 ```
