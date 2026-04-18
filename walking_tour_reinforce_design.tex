@@ -1,0 +1,683 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{setspace}
+\usepackage{csquotes}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!50!black,
+  urlcolor=blue!50!black,
+  citecolor=blue!50!black,
+  pdftitle={Design Documentation: REINFORCE-Based Walking Tour Planner}
+}
+
+\definecolor{accent}{RGB}{33,79,132}
+\definecolor{soft}{RGB}{242,246,251}
+\definecolor{rule}{RGB}{210,220,232}
+
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.2em}{0.5em}
+\titlespacing*{\subsection}{0pt}{0.9em}{0.35em}
+
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\onehalfspacing
+
+\newtheorem{definition}{Definition}
+\newtheorem{assumption}{Assumption}
+\newtheorem{remark}{Remark}
+\newtheorem{proposition}{Proposition}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\V}{\mathcal{V}}
+\newcommand{\I}{\mathcal{I}}
+\newcommand{\A}{\mathcal{A}}
+\newcommand{\Sset}{\mathcal{S}}
+\newcommand{\U}{\mathcal{U}}
+\newcommand{\Tour}{\Pi}
+\newcommand{\mask}{m}
+\newcommand{\softmax}{\operatorname{softmax}}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+\newcommand{\length}{\operatorname{length}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\KL}{\operatorname{KL}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textcolor{accent}{REINFORCE Walking-Tour Planner}}
+\fancyhead[R]{\textcolor{accent}{Design Documentation}}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{14pt}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{2.5cm}
+{\Huge\bfseries\color{accent} Design Documentation \\[0.5em]}
+{\LARGE\bfseries REINFORCE-Based City Walking-Tour Planner \\[1.2em]}
+\vspace{1em}
+{\large Version 1 Technical Specification}
+\vspace{1.5cm}
+
+\begin{minipage}{0.88\textwidth}
+\centering
+\setlength{\fboxsep}{14pt}
+\colorbox{soft}{\parbox{0.82\textwidth}{
+\centering
+This document specifies the mathematical formulation, geospatial preprocessing layer,
+sequential decision process, pointer-style policy network, REINFORCE optimization scheme,
+and application-level core functions for a walking-tour planning app.
+The app takes a user-selected set of landmarks in a supported city and outputs a walking order
+that aims to minimize street-network route length.
+}}
+\end{minipage}
+
+\vfill
+\begin{tabular}{>{\bfseries}p{0.26\textwidth}p{0.6\textwidth}}
+Project scope: & Version 1 (V1) \\
+Supported cities: & Manhattan, London, Beijing, Paris \\
+Optimization method: & Policy learning with REINFORCE \\
+Routing backend: & OSMnx + shortest-path preprocessing \\
+Primary output: & Ordered landmark visit sequence and rendered walking route \\
+\end{tabular}
+
+\vfill
+{\large \today}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{Purpose and Scope}
+
+This document defines a rigorous Version 1 design for a reinforcement-learning app that frames city walking-tour planning as a sequential decision problem. The user selects a city and a subset of landmarks. The system then produces an ordered route through those landmarks that aims to minimize total walking distance over the real street network.
+
+The Version 1 scope is deliberately constrained:
+\begin{itemize}[leftmargin=1.5em]
+    \item the route objective is total walking distance only;
+    \item the route is an \emph{open tour}, not a closed return-to-start cycle;
+    \item the city graph is fixed and deterministic during optimization;
+    \item a learned stochastic policy generates a landmark permutation;
+    \item reward is computed from a precomputed shortest-path distance matrix;
+    \item route rendering uses cached shortest street paths.
+\end{itemize}
+
+The supported cities are Manhattan, London, Beijing, and Paris. Their walkable street graphs are downloaded and processed using OSMnx.
+
+\section{System Overview}
+
+The system is decomposed into three layers.
+
+\subsection{Deterministic Geospatial Layer}
+This layer maps landmark coordinates to graph nodes, computes shortest-path distances between selected landmarks, and caches the actual street trajectories used for visualization.
+
+\subsection{Learned Routing Layer}
+This layer treats route construction as a sequential decision problem and learns a policy over landmark permutations. The policy uses a pointer-style decoder and is trained with REINFORCE.
+
+\subsection{Application Layer}
+This layer manages user interaction: city selection, landmark search and selection, route generation, route rendering, and route-quality reporting.
+
+\section{Mathematical Problem Formulation}
+
+\subsection{Routing Instance}
+
+\begin{definition}[City-specific routing instance]
+A routing instance is a tuple
+\[
+\I = (c, X, D, P),
+\]
+where:
+\begin{itemize}[leftmargin=1.5em]
+    \item $c$ is the chosen city;
+    \item $X = (x_1,\dots,x_N)$ is the selected landmark set, with each landmark feature vector $x_i \in \R^p$;
+    \item $D \in \R^{N \times N}$ is the pairwise walking-distance matrix over the selected landmarks;
+    \item $P$ is a cache of shortest street paths for rendering.
+\end{itemize}
+\end{definition}
+
+In Version 1, the raw landmark feature is the projected 2D coordinate,
+\[
+x_i = (u_i, v_i) \in \R^2,
+\]
+where $(u_i,v_i)$ denotes the projected planar coordinate of landmark $i$. Projection is used because nearest-node queries and street-network distances should be computed in a metric coordinate system rather than directly in latitude/longitude.
+
+\subsection{Feasible Route Space}
+
+Let
+\[
+\V = \{1,2,\dots,N\}
+\]
+index the selected landmarks.
+
+\begin{definition}[Feasible route / permutation]
+A feasible route is a permutation
+\[
+\pi = (A_1,A_2,\dots,A_N)
+\]
+of the index set $\V$, meaning each index appears exactly once.
+\end{definition}
+
+The set of all feasible routes is denoted by
+\[
+\Tour(\V) = \{\pi : \pi \text{ is a permutation of } \V\}.
+\]
+
+\subsection{Objective Function}
+
+For an open tour $\pi = (A_1,\dots,A_N)$, define the total route length by
+\[
+L(\pi;D) = \sum_{t=1}^{N-1} D_{A_t,A_{t+1}}.
+\]
+
+The Version 1 optimization problem is
+\[
+\min_{\pi \in \Tour(\V)} L(\pi;D).
+\]
+
+Equivalently, define route reward by
+\[
+r(\pi;D) = -L(\pi;D) = -\sum_{t=1}^{N-1} D_{A_t,A_{t+1}}.
+\]
+Then the same problem can be written as
+\[
+\max_{\pi \in \Tour(\V)} r(\pi;D).
+\]
+
+\begin{remark}
+If one later wishes to support a closed walking tour, the objective becomes
+\[
+L_{\mathrm{closed}}(\pi;D) = \sum_{t=1}^{N-1} D_{A_t,A_{t+1}} + D_{A_N,A_1}.
+\]
+This document uses the open-tour formulation throughout.
+\end{remark}
+
+\section{Deterministic Geospatial Layer}
+
+\subsection{City Graph Construction}
+
+For each supported city $c$, let
+\[
+G^{(c)} = (V^{(c)}, E^{(c)})
+\]
+be the walkable street graph downloaded by OSMnx, with edge weights equal to edge length in meters. In practice, the graph is projected before nearest-node queries and distance computation.
+
+\subsection{Landmark-to-Graph Mapping}
+
+Given selected landmarks with projected coordinates $x_1,\dots,x_N$, each landmark is mapped to its nearest walk-graph node:
+\[
+n_i = \operatorname{NearestNode}(G^{(c)}, x_i), \qquad i=1,\dots,N.
+\]
+
+This produces a graph-node representation of the selected landmark set.
+
+\subsection{Distance Matrix and Path Cache}
+
+For each ordered landmark pair $(i,j)$, define
+\[
+D_{ij} = \operatorname{DijkstraLength}(G^{(c)}, n_i, n_j; \text{weight}=\texttt{length}),
+\]
+\[
+P_{ij} = \operatorname{DijkstraPath}(G^{(c)}, n_i, n_j; \text{weight}=\texttt{length}).
+\]
+
+The path cache stores the sequence of street coordinates corresponding to the node path $P_{ij}$:
+\[
+\mathrm{PATH\_CACHE}[i,j] = \bigl[(\mathrm{lat},\mathrm{lon}) \text{ along } P_{ij}\bigr].
+\]
+
+\subsection{Design Rationale}
+
+This separation is central to the app design.
+\begin{itemize}[leftmargin=1.5em]
+    \item Optimization is performed over the compact matrix $D$.
+    \item Visualization uses the physically valid street geometry in $P$.
+    \item The learning system does not need to reason directly over the full city graph.
+\end{itemize}
+
+This makes the routing problem much smaller and cleaner while preserving real-world street validity during rendering.
+
+\section{Sequential Decision Process Formulation}
+
+\subsection{MDP Structure}
+
+The route-construction problem is modeled as a finite-horizon Markov decision process with deterministic transitions and stochastic policy.
+
+\begin{definition}[State]
+At decoding step $t$, the state is
+\[
+S_t = (H, \bar h, V_t, a_{t-1}, d_t),
+\]
+where:
+\begin{itemize}[leftmargin=1.5em]
+    \item $H = [h_1,\dots,h_N]$ are the encoded landmark representations;
+    \item $\bar h$ is a global landmark-set embedding;
+    \item $V_t \subseteq \V$ is the set of already visited landmarks before action $t$;
+    \item $a_{t-1}$ is the previously selected landmark index;
+    \item $d_t = (D_{a_{t-1},1},\dots,D_{a_{t-1},N})$ is the current row of the distance matrix when distance-aware decoding is used.
+\end{itemize}
+\end{definition}
+
+In implementation, the visited set is typically represented by a binary mask
+\[
+\mask_t \in \{0,1\}^N,
+\]
+where $\mask_{t,i}=1$ means landmark $i$ has already been visited.
+
+\begin{definition}[Action]
+At step $t$, the feasible action set is
+\[
+\A_t = \V \setminus V_t.
+\]
+An action $A_t \in \A_t$ selects the next unvisited landmark.
+\end{definition}
+
+\begin{definition}[Transition]
+If action $A_t$ is chosen in state $S_t$, then the transition updates the partial route by appending $A_t$, updating the visited set to
+\[
+V_{t+1} = V_t \cup \{A_t\},
+\]
+and setting the previous index to $a_t = A_t$.
+\end{definition}
+
+\subsection{Episode Horizon}
+
+A full episode constructs exactly one feasible permutation. Therefore the horizon is finite and equals $N$ when the start node is learned as part of the sequence. If the start node is fixed externally, the decision horizon is $N-1$.
+
+For Version 1, the architecture is compatible with either choice, but a fixed start is recommended in product settings because it better reflects user intent and simplifies interpretation.
+
+\subsection{Reward}
+
+The terminal route reward is
+\[
+r(\pi;D) = -L(\pi;D).
+\]
+An equivalent stepwise reward decomposition is
+\[
+r_t =
+\begin{cases}
+0, & t=1, \\
+-D_{A_{t-1},A_t}, & t=2,\dots,N.
+\end{cases}
+\]
+Then the total return satisfies
+\[
+R(\pi) = \sum_{t=1}^{N} r_t = -\sum_{t=1}^{N-1} D_{A_t,A_{t+1}} = r(\pi;D).
+\]
+
+\section{Policy Network Architecture}
+
+\subsection{Overview}
+
+The routing policy is a pointer-style sequential decoder. It encodes the selected landmarks into contextual node embeddings and then, at each step, computes a distribution over the remaining unvisited landmarks.
+
+Formally, the learned policy factorizes the route distribution as
+\[
+p_\theta(\pi \mid \I) = \prod_{t=1}^{T} p_\theta(A_t \mid S_t),
+\]
+where $T=N$ if the start is learned and $T=N-1$ if the start is fixed.
+
+\subsection{Input Representation}
+
+Let
+\[
+X \in \R^{N \times 2}
+\]
+be the matrix of projected 2D landmark coordinates. The initial embedding layer is
+\[
+E = XW_e + b_e,
+\qquad E \in \R^{N \times d},
+\]
+where $W_e \in \R^{2\times d}$ and $b_e \in \R^d$ are trainable parameters.
+
+\subsection{Encoder Choices}
+
+Version 1 supports two interchangeable encoders.
+
+\subsubsection{Transformer encoder}
+The first option is a transformer encoder acting on the embedded landmark sequence:
+\[
+H = \operatorname{TransformerEncoder}(E),
+\qquad H = [h_1,\dots,h_N], \quad h_i \in \R^d.
+\]
+
+\subsubsection{GRU encoder}
+The second option is a GRU encoder operating on the same embedded landmark sequence:
+\[
+H = \operatorname{GRU}(E),
+\qquad H = [h_1,\dots,h_N], \quad h_i \in \R^d.
+\]
+
+\begin{remark}
+The landmark set is mathematically a set, not a sequence. A GRU is therefore sensitive to the input order of landmarks. If the GRU encoder is used, the landmark list should be provided in a canonical order to avoid inconsistent representations across equivalent sets. The transformer encoder is the preferred default for Version 1.
+\end{remark}
+
+The global landmark-set embedding is defined by mean pooling:
+\[
+\bar h = \frac{1}{N}\sum_{i=1}^{N} h_i.
+\]
+
+\subsection{Pointer Decoder}
+
+At step $t$, let $h_{\pi_{t-1}}$ denote the embedding of the previously chosen landmark. The decoder context vector is
+\[
+c_t = [\bar h; h_{\pi_{t-1}}] \in \R^{2d}.
+\]
+
+The query and keys are
+\[
+q_t = W_q c_t, \qquad k_i = W_k h_i,
+\]
+with $W_q \in \R^{d\times 2d}$ and $W_k \in \R^{d\times d}$.
+
+The unmasked decoder scores are
+\[
+u_{t,i} = \frac{q_t^\top k_i}{\sqrt d}, \qquad i=1,\dots,N.
+\]
+
+Let $V_t$ be the visited set before step $t$. The masked logits are
+\[
+u_{t,i}^* =
+\begin{cases}
+
+u_{t,i}, & i \notin V_t, \\
+-\infty, & i \in V_t.
+\end{cases}
+\]
+
+The policy distribution is then
+\[
+p_\theta(A_t=i\mid S_t) = \softmax(u_t^*)_i.
+\]
+
+During training, the next action is sampled from this categorical distribution. During deterministic inference, greedy decoding uses
+\[
+A_t = \argmax_{i \notin V_t} u_{t,i}^*.
+\]
+
+\subsection{Start-Step Convention}
+
+The decoder formula depends on the embedding of the previously selected landmark. Therefore a convention is required for the first decision.
+
+Admissible choices include:
+\begin{itemize}[leftmargin=1.5em]
+    \item fixing the start landmark externally and beginning decoding from the second step;
+    \item introducing a learned start-token embedding;
+    \item using a fixed zero vector as an initial previous-node representation.
+\end{itemize}
+
+For Version 1 product behavior, a fixed user-specified start is recommended. For generic training, a learned start token is also acceptable.
+
+\subsection{Distance-Aware Scoring}
+
+The route objective is defined using street-network distances, not Euclidean distances. Therefore a stronger Version 1 scoring rule can incorporate the current-to-candidate distance $D_{a_{t-1},i}$ into the decoder. In abstract form,
+\[
+u_{t,i} = f_\theta(q_t, h_i, D_{a_{t-1},i}),
+\]
+where $f_\theta$ is any differentiable scoring map.
+
+This document adopts the pointer-decoder form above as the baseline specification, while recommending distance-aware augmentation when practical.
+
+\section{Initialization Strategy}
+
+The implementation uses explicit initialization rather than relying entirely on framework defaults.
+
+\subsection{Pointer layers}
+The pointer decoder linear layers are initialized with Xavier uniform initialization. The input projection uses zero bias.
+
+\subsection{Transformer}
+Inside the transformer encoder, each linear layer is re-initialized with Xavier uniform initialization. LayerNorm modules keep their standard framework defaults.
+
+\subsection{GRU}
+For the GRU encoder, input-to-hidden weights use Xavier uniform initialization, hidden-to-hidden weights use orthogonal initialization, and all biases are set to zero. This is intended to provide more stable recurrent dynamics than the generic default uniform initialization applied to all GRU parameters.
+
+\section{REINFORCE Training Objective}
+
+\subsection{Expected-Reward Objective}
+
+Let $\pi \sim p_\theta(\cdot \mid \I)$ denote a sampled route. The policy objective is
+\[
+J(\theta) = \E_{\pi \sim p_\theta(\cdot\mid\I)}[r(\pi;D)].
+\]
+
+Since
+\[
+\log p_\theta(\pi \mid \I) = \sum_{t=1}^{T} \log p_\theta(A_t \mid S_t),
+\]
+the REINFORCE gradient identity gives
+\[
+\nabla_\theta J(\theta) = \E_{\pi \sim p_\theta(\cdot\mid\I)}\left[r(\pi;D) \sum_{t=1}^{T} \nabla_\theta \log p_\theta(A_t \mid S_t)\right].
+\]
+
+\subsection{Monte Carlo Estimator}
+
+For one optimization step, sample $K$ complete routes
+\[
+\pi^{(1)},\dots,\pi^{(K)} \sim p_\theta(\cdot \mid \I).
+\]
+For each sampled route, compute reward
+\[
+r^{(i)} = -\length(\pi^{(i)}), \qquad i=1,\dots,K.
+\]
+
+The route length is evaluated exactly from the cached distance matrix:
+\[
+\length(\pi^{(i)}) = \sum_{t=1}^{N-1} D_{A_t^{(i)},A_{t+1}^{(i)}}.
+\]
+
+\subsection{Advantage Normalization}
+
+Define the batch mean and standard deviation
+\[
+\bar r = \frac{1}{K}\sum_{i=1}^{K} r^{(i)},
+\qquad
+s_r = \sqrt{\frac{1}{K}\sum_{i=1}^{K} (r^{(i)}-\bar r)^2}.
+\]
+
+The normalized advantage is
+\[
+\hat A^{(i)} = \frac{r^{(i)}-\bar r}{s_r + \varepsilon},
+\]
+where $\varepsilon > 0$ is a small numerical stabilizer.
+
+\begin{remark}
+This is a batch-normalized baseline, not a learned value function. It reduces gradient variance while keeping Version 1 implementation simple.
+\end{remark}
+
+\subsection{Policy Loss}
+
+The REINFORCE loss is
+\[
+\mathcal{L}_{\mathrm{pg}}(\theta)
+= -\frac{1}{K}\sum_{i=1}^{K} \hat A^{(i)} \sum_{t=1}^{T} \log p_\theta(A_t^{(i)} \mid S_t^{(i)}).
+\]
+
+This expression follows directly from the policy-factorized sequence likelihood.
+
+\subsection{Entropy Regularization}
+
+To encourage exploration and reduce premature policy collapse, entropy regularization is added. Let
+\[
+H_t^{(i)} = -\sum_{a \in \A_t^{(i)}} p_\theta(a \mid S_t^{(i)}) \log p_\theta(a \mid S_t^{(i)})
+\]
+be the action entropy at step $t$ of sampled trajectory $i$.
+
+A simple average entropy penalty is
+\[
+\mathcal{L}_{\mathrm{ent}}(\theta) = -\lambda \cdot \frac{1}{K} \sum_{i=1}^{K} \frac{1}{T}\sum_{t=1}^{T} H_t^{(i)},
+\]
+where $\lambda \ge 0$ is the entropy coefficient.
+
+The total training loss is
+\[
+\mathcal{L}_{\mathrm{total}}(\theta) = \mathcal{L}_{\mathrm{pg}}(\theta) + \mathcal{L}_{\mathrm{ent}}(\theta).
+\]
+
+Optimization is performed using Adam.
+
+\section{Training and Inference Pipelines}
+
+\subsection{Offline Training Pipeline}
+
+The policy is intended to be trained offline on many sampled routing instances rather than from scratch for a single user query.
+
+A typical training iteration is:
+\begin{enumerate}[leftmargin=1.6em]
+    \item sample a supported city and a landmark subset;
+    \item construct the projected coordinates and graph-node assignments;
+    \item compute the pairwise distance matrix $D$;
+    \item encode the landmark set;
+    \item sample $K$ complete routes from the stochastic policy;
+    \item compute route rewards from $D$;
+    \item compute normalized advantages;
+    \item optimize the total loss with Adam.
+\end{enumerate}
+
+\subsection{Online Inference Pipeline}
+
+For a user-selected route request, the online inference pipeline is:
+\begin{enumerate}[leftmargin=1.6em]
+    \item load the graph for the chosen city;
+    \item snap selected landmarks to graph nodes;
+    \item compute the selected-instance distance matrix and path cache;
+    \item run the trained policy using greedy decoding or multi-sample decoding;
+    \item concatenate cached street paths along the chosen landmark order;
+    \item render the route and display summary metrics.
+\end{enumerate}
+
+\section{Application-Level Core Functions}
+
+\subsection{Geospatial Functions}
+
+\begin{center}
+\begin{tabular}{p{0.28\textwidth}p{0.62\textwidth}}
+\toprule
+\textbf{Function} & \textbf{Purpose} \\
+\midrule
+\texttt{load\_city\_graph(city)} & Load or retrieve the projected walkable graph for the selected city. \\
+\texttt{snap\_landmarks\_to\_graph(G, coords)} & Map landmark coordinates to nearest graph nodes. \\
+\texttt{build\_distance\_matrix(G, node\_ids)} & Compute pairwise shortest-path distances between selected landmarks. \\
+\texttt{build\_path\_cache(G, node\_ids)} & Cache shortest street paths for rendering. \\
+\texttt{compute\_route\_length(route, D)} & Evaluate total route length for a permutation. \\
+\texttt{stitch\_route\_geometry(route, path\_cache)} & Concatenate rendered street segments into the final map polyline. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Policy and Decoding Functions}
+
+\begin{center}
+\begin{tabular}{p{0.28\textwidth}p{0.62\textwidth}}
+\toprule
+\textbf{Function} & \textbf{Purpose} \\
+\midrule
+\texttt{embed\_coordinates(X)} & Produce the initial landmark embedding matrix. \\
+\texttt{encode\_landmarks(X, encoder\_type)} & Run the transformer or GRU encoder. \\
+\texttt{decode\_step(H, global\_h, prev\_idx, visited\_mask)} & Compute masked decoder logits and next-step distribution. \\
+\texttt{sample\_tour(H, D, start\_idx)} & Sample a full route from the stochastic policy. \\
+\texttt{greedy\_tour(H, D, start\_idx)} & Construct a deterministic greedy route. \\
+\texttt{multisample\_tour(H, D, M)} & Sample multiple routes and keep the shortest one. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Training Functions}
+
+\begin{center}
+\begin{tabular}{p{0.28\textwidth}p{0.62\textwidth}}
+\toprule
+\textbf{Function} & \textbf{Purpose} \\
+\midrule
+\texttt{sample\_training\_instance(city, N)} & Draw one offline training instance. \\
+\texttt{rollout\_policy(instance, K)} & Sample $K$ trajectories and collect log-probabilities. \\
+\texttt{compute\_rewards(tours, D)} & Compute route rewards from the distance matrix. \\
+\texttt{normalize\_advantages(rewards)} & Produce batch-normalized advantages. \\
+\texttt{compute\_policy\_loss(log\_probs, advantages)} & Compute REINFORCE loss. \\
+\texttt{compute\_entropy\_bonus(distributions)} & Compute entropy regularization. \\
+\texttt{training\_step(batch)} & Execute one optimizer step. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Application Functions}
+
+\begin{center}
+\begin{tabular}{p{0.28\textwidth}p{0.62\textwidth}}
+\toprule
+\textbf{Function} & \textbf{Purpose} \\
+\midrule
+\texttt{select\_city()} & Select one of the supported cities. \\
+\texttt{search\_and\_select\_landmarks()} & Build the user-selected landmark subset. \\
+\texttt{choose\_encoder\_model()} & Choose transformer or GRU policy encoder. \\
+\texttt{optimize\_route()} & Trigger route generation and decoding. \\
+\texttt{render\_map\_route()} & Display the street-valid rendered path. \\
+\texttt{show\_route\_stats()} & Report total distance and route ordering. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Product Decisions for Version 1}
+
+The Version 1 design makes the following decisions.
+
+\subsection{Primary optimization target}
+The sole optimization target is total walking distance on the street graph.
+
+\subsection{Recommended default encoder}
+The transformer encoder is the default because it is better aligned with set-structured landmark inputs. The GRU remains useful as a comparative baseline.
+
+\subsection{Recommended start-node behavior}
+A fixed start node is recommended for product use because users often have a meaningful starting point, such as the first landmark they intend to visit.
+
+\subsection{Recommended decoding behavior}
+Greedy decoding should be the default user-facing inference mode. Multi-sample decoding can be provided as an optional stronger mode when additional latency is acceptable.
+
+\subsection{Recommended reward-baseline strategy}
+Batch-normalized reward is the preferred Version 1 variance-reduction mechanism because it is simple, stable, and does not require a separate value network.
+
+\section{Limitations and Extension Paths}
+
+Version 1 intentionally omits several realistic constraints, including:
+\begin{itemize}[leftmargin=1.5em]
+    \item fixed end location distinct from the start;
+    \item return-to-start tours;
+    \item opening hours and time windows;
+    \item landmark visit durations;
+    \item accessibility or terrain constraints;
+    \item user preferences beyond pure distance.
+\end{itemize}
+
+These can be incorporated later by modifying the state definition, reward function, feasible action set, or route objective.
+
+Two practical extensions are especially natural:
+\begin{enumerate}[leftmargin=1.6em]
+    \item augment decoder scoring with explicit distance-matrix features;
+    \item apply a local-search refinement method such as 2-opt after policy decoding.
+\end{enumerate}
+
+\section{Conclusion}
+
+The walking-tour planning app is naturally formulated as a discrete route-ordering problem over a user-selected landmark subset. The deterministic geospatial layer converts raw city landmarks into a compact shortest-path instance representation, while the routing layer learns a sequential permutation policy with a pointer-style decoder. REINFORCE then optimizes expected negative route length under the learned policy.
+
+This architecture is especially suitable for Version 1 because it is modular, mathematically clean, compatible with real street networks, and straightforward to expose in an interactive app. It cleanly separates geospatial correctness, optimization logic, and user experience.
+
+\end{document}
