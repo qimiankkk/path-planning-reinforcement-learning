@@ -1,0 +1,7 @@
+landmark_id,city,name,lat,lon,category,description
+beijing_01,beijing,Tiananmen Square,39.9055,116.3976,public_square,Central Beijing square
+beijing_02,beijing,Forbidden City,39.9163,116.3972,palace,Imperial palace complex
+beijing_03,beijing,Jingshan Park,39.9252,116.3969,park,Historic imperial park
+beijing_04,beijing,Temple of Heaven,39.8822,116.4066,temple,Historic temple complex
+beijing_05,beijing,National Museum of China,39.9051,116.4014,museum,Major national museum
+

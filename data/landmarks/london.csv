@@ -1,0 +1,7 @@
+landmark_id,city,name,lat,lon,category,description
+london_01,london,Trafalgar Square,51.5080,-0.1281,public_square,Central London square
+london_02,london,British Museum,51.5194,-0.1270,museum,Major history and culture museum
+london_03,london,St Paul's Cathedral,51.5138,-0.0984,cathedral,Historic cathedral
+london_04,london,Tower of London,51.5081,-0.0759,castle,Historic fortress
+london_05,london,Buckingham Palace,51.5014,-0.1419,palace,Royal residence
+

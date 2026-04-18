@@ -1,0 +1,8 @@
+default_city: manhattan
+default_encoder: transformer
+default_decode_mode: greedy
+walking_speed_m_per_min: 80.0
+checkpoint_paths:
+  transformer: checkpoints/transformer_latest.ckpt
+  gru: checkpoints/gru_latest.ckpt
+

@@ -1,0 +1,7 @@
+landmark_id,city,name,lat,lon,category,description
+paris_01,paris,Eiffel Tower,48.8584,2.2945,architecture,Iron tower on the Champ de Mars
+paris_02,paris,Louvre Museum,48.8606,2.3376,museum,Major art museum
+paris_03,paris,Notre-Dame Cathedral,48.8530,2.3499,cathedral,Historic cathedral
+paris_04,paris,Arc de Triomphe,48.8738,2.2950,monument,Monument on Place Charles de Gaulle
+paris_05,paris,Place de la Concorde,48.8656,2.3212,public_square,Major square near the Tuileries
+

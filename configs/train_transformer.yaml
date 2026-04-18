@@ -1,0 +1,16 @@
+seed: 1234
+encoder_type: transformer
+d_model: 128
+num_layers: 3
+num_heads: 8
+dropout: 0.1
+rollouts_per_instance: 4
+learning_rate: 0.0003
+weight_decay: 0.000001
+entropy_coef: 0.01
+gradient_clip_val: 1.0
+batch_size: 32
+city: manhattan
+n_landmarks_min: 5
+n_landmarks_max: 8
+

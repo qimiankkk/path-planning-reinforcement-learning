@@ -1,0 +1,22 @@
+cities:
+  manhattan:
+    display_name: Manhattan
+    place_name: Manhattan, New York City, New York, USA
+    graph_cache_path: data/city_graphs/manhattan.graphml
+    landmark_catalog_path: data/landmarks/manhattan.csv
+  london:
+    display_name: London
+    place_name: City of London, London, England, United Kingdom
+    graph_cache_path: data/city_graphs/london.graphml
+    landmark_catalog_path: data/landmarks/london.csv
+  beijing:
+    display_name: Beijing
+    place_name: Dongcheng District, Beijing, China
+    graph_cache_path: data/city_graphs/beijing.graphml
+    landmark_catalog_path: data/landmarks/beijing.csv
+  paris:
+    display_name: Paris
+    place_name: Paris, Ile-de-France, France
+    graph_cache_path: data/city_graphs/paris.graphml
+    landmark_catalog_path: data/landmarks/paris.csv
+
